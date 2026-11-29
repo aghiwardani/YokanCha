@@ -114,6 +114,12 @@
                                     Produksi
                                 </a>
                                 <a
+                                    href="{{ route('admin.periods.labels', $period) }}"
+                                    class="px-4 py-2 border-2 border-brand text-charcoal font-semibold rounded-brand hover:bg-oat transition duration-200"
+                                >
+                                    Label
+                                </a>
+                                <a
                                     href="{{ route('admin.reports.show', $period) }}"
                                     class="px-4 py-2 border-2 border-brand text-charcoal font-semibold rounded-brand hover:bg-oat transition duration-200"
                                 >

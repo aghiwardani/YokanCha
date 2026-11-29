@@ -205,6 +205,7 @@ class ProductController extends Controller
             'tone' => ['nullable', 'in:'.implode(',', Product::TONES)],
             'bottle_style' => ['nullable', 'in:'.implode(',', Product::BOTTLE_STYLES)],
             'sort_order' => ['nullable', 'integer', 'min:0'],
+            'shelf_life_days' => ['nullable', 'integer', 'min:1', 'max:60'],
             'recipe' => ['nullable', 'array', $amountsRule],
         ], [
             'sizes.*.price.integer' => 'Harga ukuran harus berupa angka.',
@@ -225,6 +226,8 @@ class ProductController extends Controller
             'tone' => $validated['tone'] ?? null,
             'bottle_style' => $validated['bottle_style'] ?? null,
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
+            // Best before on the bottle label = production day + this many days.
+            'shelf_life_days' => (int) ($validated['shelf_life_days'] ?? $existing?->shelf_life_days ?? 3),
             // The form always sends it (hidden 0 + checkbox 1); other posts keep what was there.
             'allow_extra_matcha' => $request->has('allow_extra_matcha')
                 ? $request->boolean('allow_extra_matcha')

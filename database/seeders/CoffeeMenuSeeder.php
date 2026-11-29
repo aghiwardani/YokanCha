@@ -38,7 +38,7 @@ class CoffeeMenuSeeder extends Seeder
                 'description' => 'Cold brew 1:5 dan air dingin. Bold, bersih, rendah asam.',
                 'price' => 15000,
                 'sweetness' => null, // keeps what is set; new: no options
-                'tone' => 'amber', 'bottle' => 'murni', 'sort' => 11, 'tag' => 'Cold Brew',
+                'tone' => 'amber', 'bottle' => 'murni', 'sort' => 11, 'tag' => 'Cold Brew', 'days' => 4,
                 'recipe' => [$i['concentrate']->id => 100, $i['water']->id => 150],
             ]);
 
@@ -46,7 +46,7 @@ class CoffeeMenuSeeder extends Seeder
                 'description' => 'Cold brew dengan jus apel dan perasan lemon. Segar, manis-asam, aroma kopinya lembut.',
                 'price' => 20000,
                 'sweetness' => [],
-                'tone' => 'sage', 'bottle' => 'strawberry', 'sort' => 12, 'tag' => 'Fruity',
+                'tone' => 'sage', 'bottle' => 'strawberry', 'sort' => 12, 'tag' => 'Fruity', 'days' => 4,
                 'recipe' => [$i['concentrate']->id => 70, $i['apple']->id => 170, $i['lemon']->id => 10],
             ]);
 
@@ -54,7 +54,7 @@ class CoffeeMenuSeeder extends Seeder
                 'description' => 'Cold brew, susu UHT, whipped cream, dan gula aren. Tebal dan velvety. Kocok sebelum diminum.',
                 'price' => 19000,
                 'sweetness' => ['No Sugar', 'Less Sugar', 'Normal', 'Extra Sugar'],
-                'tone' => 'oat', 'bottle' => 'maple', 'sort' => 13, 'tag' => 'Creamy',
+                'tone' => 'oat', 'bottle' => 'maple', 'sort' => 13, 'tag' => 'Creamy', 'days' => 3,
                 'recipe' => [$i['concentrate']->id => 70, $i['uht']->id => 130, $i['cream']->id => 25, $i['aren']->id => 25],
             ]);
 
@@ -62,7 +62,7 @@ class CoffeeMenuSeeder extends Seeder
                 'description' => 'Cold brew dengan Signature Milk dan gula aren. Silky dan ringan, ada aroma nutty. Mengandung kacang (cashew).',
                 'price' => 21000,
                 'sweetness' => ['No Sugar', 'Less Sugar', 'Normal', 'Extra Sugar'],
-                'tone' => 'oat', 'bottle' => 'oat', 'sort' => 14, 'tag' => 'Signature Milk',
+                'tone' => 'oat', 'bottle' => 'oat', 'sort' => 14, 'tag' => 'Signature Milk', 'days' => 3,
                 // Signature Milk 160 ml = 80 UHT + 48 oat + 32 cashew; less aren (oat is sweet).
                 'recipe' => [$i['concentrate']->id => 70, $i['uht']->id => 80, $i['oat']->id => 48, $i['cashew']->id => 32, $i['aren']->id => 20],
             ]);
@@ -154,6 +154,7 @@ class CoffeeMenuSeeder extends Seeder
                 'sort_order' => $data['sort'],
                 'is_active' => true,
                 'allow_extra_matcha' => false,
+                'shelf_life_days' => $data['days'],
             ]);
         } else {
             $sizes = $product->size_options ?: ['250 ml'];
@@ -170,6 +171,7 @@ class CoffeeMenuSeeder extends Seeder
                 'size_prices' => $prices,
                 'tag' => $product->tag ?: $data['tag'],
                 'allow_extra_matcha' => false,
+                'shelf_life_days' => $data['days'],
             ]);
         }
 

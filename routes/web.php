@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\IngredientController;
+use App\Http\Controllers\Admin\LabelController;
 use App\Http\Controllers\Admin\ManualOrderController;
 use App\Http\Controllers\Admin\MasterDataController;
 use App\Http\Controllers\Admin\OrderController;
@@ -61,6 +62,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/periods/{period}/production', [ProductionController::class, 'show'])->name('periods.production');
     Route::post('/periods/{period}/production/recipes', [ProductionController::class, 'refreshRecipes'])->name('periods.production.recipes');
     Route::post('/periods/{period}/production/prices', [ProductionController::class, 'refreshPrices'])->name('periods.production.prices');
+    Route::get('/periods/{period}/labels', [LabelController::class, 'show'])->name('periods.labels');
+    Route::get('/periods/{period}/labels.xlsx', [LabelController::class, 'xlsx'])->name('periods.labels.xlsx');
 
     // Master data: products (Produk), ingredients (Bahan) and sizes (Ukuran) on one page.
     Route::get('/products', fn () => redirect()->to(route('admin.master').'#produk'))->name('products');

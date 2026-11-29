@@ -212,6 +212,23 @@
                     </div>
 
                     <div>
+                        <label for="shelf_life_days" class="block text-sm font-semibold text-charcoal mb-2">Tahan berapa hari</label>
+                        <input
+                            type="number"
+                            id="shelf_life_days"
+                            name="shelf_life_days"
+                            min="1"
+                            max="60"
+                            value="{{ old('shelf_life_days', $product->shelf_life_days ?? 3) }}"
+                            class="w-full px-4 py-3 border-2 border-brand rounded-brand focus:outline-none focus:ring-2 focus:ring-cta @error('shelf_life_days') border-red-500 @enderror"
+                        />
+                        <p class="text-xs text-charcoal opacity-75 mt-1">Di kulkas 2–4 °C. Dipakai untuk tanggal best before di label botol: tanggal produksi + hari ini.</p>
+                        @error('shelf_life_days')
+                            <p class="text-red-600 text-xs mt-1">{{ $message }}</p>
+                        @enderror
+                    </div>
+
+                    <div>
                         <label for="sort_order" class="block text-sm font-semibold text-charcoal mb-2">Urutan Tampil</label>
                         <input
                             type="number"

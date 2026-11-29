@@ -38,6 +38,9 @@
                         Pakai harga dari master
                     </button>
                 </form>
+                <a href="{{ route('admin.periods.labels', $period) }}" class="px-4 py-2 rounded-full border border-brand bg-surface text-sm font-semibold text-brand hover:bg-sage-soft">
+                    Label botol
+                </a>
                 <button type="button" onclick="window.print()" class="px-4 py-2 rounded-full bg-charcoal text-sm font-semibold text-surface hover:opacity-90">
                     Cetak
                 </button>

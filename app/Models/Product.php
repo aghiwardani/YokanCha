@@ -72,11 +72,13 @@ class Product extends Model
         'sort_order',
         'is_active',
         'allow_extra_matcha',
+        'shelf_life_days',
     ];
 
     protected $attributes = [
         'is_active' => true,
         'allow_extra_matcha' => true,
+        'shelf_life_days' => 3,
     ];
 
     protected $casts = [
@@ -87,6 +89,7 @@ class Product extends Model
         'sort_order' => 'integer',
         'is_active' => 'boolean',
         'allow_extra_matcha' => 'boolean',
+        'shelf_life_days' => 'integer',
     ];
 
     /**
