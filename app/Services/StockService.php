@@ -21,6 +21,43 @@ class StockService
     private ?array $extraPercents = null;
 
     /**
+     * While remembering(): recipes per product (grouped by size) and what is
+     * left per period are read once. Working out the menu asks for every
+     * size × sweetness of every product, which was hundreds of queries per
+     * click. Outside that block every call reads fresh data (this service can
+     * live longer than one request, e.g. inside a cached controller).
+     */
+    private bool $remember = false;
+
+    /** @var array<int, \Illuminate\Support\Collection> */
+    private array $recipeCache = [];
+
+    /** @var array<int, array<int, float>> */
+    private array $remainingCache = [];
+
+    /**
+     * Run $work with recipes and stock read once, then forget them.
+     *
+     * @template T
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public function remembering(callable $work): mixed
+    {
+        $outer = $this->remember;
+        $this->remember = true;
+        try {
+            return $work();
+        } finally {
+            $this->remember = $outer;
+            if (! $outer) {
+                $this->recipeCache = [];
+                $this->remainingCache = [];
+            }
+        }
+    }
+
+    /**
      * Extra matcha for this size as a percent of the recipe's matcha (50 = +50%).
      */
     public function extraMatchaPercent(string $size): int
@@ -54,11 +91,15 @@ class StockService
         $percent = $this->sugarPercent($sweetness);
         $result = [];
 
-        $recipes = ProductRecipe::query()
+        $bySize = $this->recipeCache[$product->id] ?? ProductRecipe::query()
             ->where('product_id', $product->id)
-            ->where('size', $size)
             ->with('ingredient')
-            ->get();
+            ->get()
+            ->groupBy('size');
+        if ($this->remember) {
+            $this->recipeCache[$product->id] = $bySize;
+        }
+        $recipes = $bySize->get($size, collect());
 
         foreach ($recipes as $recipe) {
             $amount = (float) $recipe->amount;
@@ -113,12 +154,20 @@ class StockService
      */
     public function remainingFor(int $poPeriodId): array
     {
+        if ($this->remember && isset($this->remainingCache[$poPeriodId])) {
+            return $this->remainingCache[$poPeriodId];
+        }
+
         $result = [];
 
         PoPeriodIngredient::query()->where('po_period_id', $poPeriodId)->get()
             ->each(function (PoPeriodIngredient $row) use (&$result) {
                 $result[$row->ingredient_id] = $row->remaining();
             });
+
+        if ($this->remember) {
+            $this->remainingCache[$poPeriodId] = $result;
+        }
 
         return $result;
     }
@@ -195,6 +244,8 @@ class StockService
     {
         // $allowShort: an order the admin enters by hand may go over the stock
         // (the bottles are already made); "used" then simply ends up above stock.
+        unset($this->remainingCache[$poPeriodId]);
+
         return DB::transaction(function () use ($poPeriodId, $lines, $allowShort) {
             $rows = PoPeriodIngredient::query()
                 ->where('po_period_id', $poPeriodId)
@@ -236,6 +287,8 @@ class StockService
 
     public function release(Order $order): bool
     {
+        unset($this->remainingCache[$order->po_period_id]);
+
         return DB::transaction(function () use ($order) {
             $totals = OrderItemIngredient::query()
                 ->whereIn('order_item_id', $order->items()->select('id'))

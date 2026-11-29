@@ -117,4 +117,44 @@ class OrderLookupTest extends TestCase
         // Assert friendly "not found" message
         $response->assertSee('Pesanannya nggak ketemu', false);
     }
+
+    private function orderWith(string $payment, string $status = 'new'): Order
+    {
+        config(['yokancha.payment' => ['bank' => 'BCA', 'account_number' => '7654321000', 'account_name' => 'Aghi W']]);
+        $period = PoPeriod::create(['name' => 'PO', 'status' => 'closed']);
+        $product = Product::create(['name' => 'Maple Signature', 'base_price' => 28000]);
+        $order = Order::create([
+            'po_period_id' => $period->id, 'customer_name' => 'Rina', 'customer_whatsapp' => '081234567890',
+            'order_number' => 'YC-9-PAYME1', 'payment_status' => $payment, 'order_status' => $status,
+        ]);
+        $order->items()->create(['product_id' => $product->id, 'size' => '250 ml', 'sweetness' => 'Normal', 'qty' => 2, 'unit_price' => 28000]);
+
+        return $order;
+    }
+
+    private function lookUp(): \Illuminate\Testing\TestResponse
+    {
+        return $this->post('/orders/lookup', ['order_number' => 'YC-9-PAYME1', 'customer_whatsapp' => '081234567890'])->assertOk();
+    }
+
+    public function test_unpaid_order_says_where_to_transfer(): void
+    {
+        $this->orderWith('unpaid');
+
+        $this->lookUp()
+            ->assertSee('Belum lunas, ini cara bayarnya')
+            ->assertSeeInOrder(['Transfer', 'Rp56.000', 'Ke BCA', '7654321000', 'a.n. Aghi W'])
+            ->assertSee('Kirim bukti transfer')
+            ->assertSee(rawurlencode('Halo, aku mau kirim bukti transfer pesanan PO YokanCha.'), false)
+            ->assertSee(rawurlencode('No. pesanan: YC-9-PAYME1'), false);
+    }
+
+    public function test_paid_or_cancelled_order_shows_no_transfer_details(): void
+    {
+        $order = $this->orderWith('paid');
+        $this->lookUp()->assertDontSee('data-pay-info', false)->assertDontSee('7654321000')->assertSee('Pembayaran sudah aku terima');
+
+        $order->update(['payment_status' => 'unpaid', 'order_status' => 'cancelled']);
+        $this->lookUp()->assertDontSee('data-pay-info', false)->assertDontSee('7654321000');
+    }
 }

@@ -20,6 +20,8 @@ class Product extends Model
     protected static function booted(): void
     {
         // Anything outside the known tabs (e.g. the old "minuman") is matcha.
+        static::saved(fn (Product $product) => $product->extraPricesCache = null);
+
         static::saving(function (Product $product) {
             if (! array_key_exists((string) $product->category, self::CATEGORIES)) {
                 $product->category = 'matcha';
@@ -98,7 +100,15 @@ class Product extends Model
      *
      * @return array<string,int>
      */
+    /** @var array<string,int>|null */
+    private ?array $extraPricesCache = null;
+
     public function extraMatchaPrices(): array
+    {
+        return $this->extraPricesCache ??= $this->loadExtraMatchaPrices();
+    }
+
+    private function loadExtraMatchaPrices(): array
     {
         if (! $this->allow_extra_matcha) {
             return [];

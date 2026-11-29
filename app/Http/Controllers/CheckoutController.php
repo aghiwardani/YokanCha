@@ -126,40 +126,8 @@ class CheckoutController extends Controller
         return view('checkout.confirmation', [
             'order' => $order,
             'total' => $total,
-            'whatsappUrl' => 'https://wa.me/'.Phone::normalize(config('yokancha.whatsapp'))
-                .'?text='.rawurlencode($this->whatsappMessage($order, $total)),
+            'whatsappUrl' => \App\Support\OrderWhatsapp::url($order),
         ]);
-    }
-
-    /**
-     * Prefilled order message for the seller (Figma "Cara pesan" step 03:
-     * "Pesan rapi terisi otomatis. Tinggal tekan kirim.").
-     */
-    private function whatsappMessage(Order $order, int $total): string
-    {
-        $rupiah = fn (int $amount) => 'Rp'.number_format($amount, 0, ',', '.');
-
-        $lines = [
-            'Halo, aku mau konfirmasi pesanan PO YokanCha.',
-            '',
-            "No. pesanan: {$order->order_number}",
-            "Nama: {$order->customer_name}",
-            "WhatsApp: {$order->customer_whatsapp}",
-            '',
-        ];
-
-        foreach ($order->items as $item) {
-            $options = $item->variantLabel();
-
-            $lines[] = "- {$item->qty}x {$item->product->name}"
-                .($options ? " ({$options})" : '')
-                .' = '.$rupiah($item->qty * $item->unit_price);
-        }
-
-        $lines[] = '';
-        $lines[] = 'Total: '.$rupiah($total);
-
-        return implode("\n", $lines);
     }
 
     /**

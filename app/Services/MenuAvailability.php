@@ -26,6 +26,11 @@ class MenuAvailability
      */
     public function forItems(iterable $items): array
     {
+        return $this->stock->remembering(fn () => $this->compute($items));
+    }
+
+    private function compute(iterable $items): array
+    {
         $result = [];
         $needByPeriod = [];
         $cap = (int) config('yokancha.max_per_variant');
