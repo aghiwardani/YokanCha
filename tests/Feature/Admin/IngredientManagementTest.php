@@ -126,11 +126,12 @@ class IngredientManagementTest extends TestCase
         $page = $this->get('/admin/master');
         $html = $page->getContent();
 
-        // The add form stays empty: its name input has an empty value and no checked box.
+        // The add form stays on its defaults: empty name, kind "Biasa" (not the
+        // row's "gula"), no purchase price.
         preg_match('/<form[^>]*ingredients"[^>]*>.*?<\/form>/s', $html, $add);
         $this->assertStringNotContainsString('value="Susu"', $add[0]);
-        $this->assertStringNotContainsString('checked', $add[0]);
-        $this->assertStringNotContainsString('selected', preg_replace('/<option value="g" selected>/', '', $add[0]) ?? '');
+        $this->assertMatchesRegularExpression('/value="biasa"[^>]*checked/', $add[0]);
+        $this->assertDoesNotMatchRegularExpression('/value="gula"[^>]*checked/', $add[0]);
 
         // The failed row keeps the submitted value and shows the error.
         $this->assertStringContainsString('value="Susu"', $html);
@@ -141,5 +142,36 @@ class IngredientManagementTest extends TestCase
     {
         $this->get('/admin/ingredients')->assertRedirect('/admin/login');
         $this->post('/admin/ingredients', ['name' => 'X', 'unit' => 'g'])->assertRedirect('/admin/login');
+    }
+
+    public function test_kind_of_ingredient_is_one_choice(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+
+        $this->post('/admin/ingredients', ['name' => 'Gula Aren', 'unit' => 'ml', 'role' => 'gula'])->assertSessionHasNoErrors();
+        $aren = Ingredient::where('name', 'Gula Aren')->first();
+        $this->assertTrue($aren->is_sugar);
+        $this->assertSame('gula', $aren->role());
+
+        // Changing the kind clears the old one.
+        $this->put("/admin/ingredients/{$aren->id}", ['name' => 'Gula Aren', 'unit' => 'ml', 'role' => 'susu'])->assertSessionHasNoErrors();
+        $aren->refresh();
+        $this->assertFalse($aren->is_sugar);
+        $this->assertTrue($aren->is_milk);
+
+        $this->post('/admin/ingredients', ['name' => 'Aneh', 'unit' => 'ml', 'role' => 'kopi'])->assertSessionHasErrors('role');
+    }
+
+    public function test_list_is_grouped_and_shows_price_per_unit_and_products(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $oat = Ingredient::create(['name' => 'Oatside', 'unit' => 'ml', 'is_milk' => true, 'pack_size' => 1000, 'pack_price' => 38000]);
+        Ingredient::create(['name' => 'Lemon', 'unit' => 'ml']);
+        $product = \App\Models\Product::create(['name' => 'Oat Latte', 'base_price' => 25000]);
+        \App\Models\ProductRecipe::create(['product_id' => $product->id, 'size' => '-', 'ingredient_id' => $oat->id, 'amount' => 100]);
+
+        $this->get('/admin/master')->assertOk()
+            ->assertSeeInOrder(['Susu', 'Oatside', 'Rp38.000', 'per 1.000 ml', 'Rp38', 'Oat Latte', 'Bahan lain', 'Lemon', 'Belum ada harga', 'Belum ada di resep'])
+            ->assertSee('1 belum ada harga beli');
     }
 }

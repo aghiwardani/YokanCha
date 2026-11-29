@@ -47,7 +47,16 @@ class MasterDataController extends Controller
             ->groupBy('ingredient_id')->pluck('total', 'ingredient_id');
         $orderedIngredients = OrderItemIngredient::distinct()->pluck('ingredient_id')->flip();
 
+        // Names of the products whose recipe uses each ingredient (menu order).
+        $productNames = [];
+        foreach ($products as $product) {
+            foreach ($product->recipes->pluck('ingredient_id')->unique() as $ingredientId) {
+                $productNames[$ingredientId][] = $product->name;
+            }
+        }
+
         $ingredientInfo = $ingredients->mapWithKeys(fn (Ingredient $ingredient) => [$ingredient->id => [
+            'product_names' => $productNames[$ingredient->id] ?? [],
             'products' => (int) ($recipeProducts[$ingredient->id] ?? 0),
             'periods' => (int) ($stockPeriods[$ingredient->id] ?? 0),
             'ordered' => $orderedIngredients->has($ingredient->id),

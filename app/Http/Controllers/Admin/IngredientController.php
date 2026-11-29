@@ -57,8 +57,18 @@ class IngredientController extends Controller
     private function validated(Request $request, ?Ingredient $ingredient = null): array
     {
         // An unchecked checkbox is simply absent from the request.
-        $request->merge(collect(['is_sugar', 'is_matcha', 'is_water', 'is_milk'])
-            ->mapWithKeys(fn ($flag) => [$flag => $request->boolean($flag)])->all());
+        // The form sends one "Jenis bahan" (role); older callers send the flags.
+        if ($request->filled('role')) {
+            $role = (string) $request->input('role');
+            if (! array_key_exists($role, Ingredient::ROLES)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['role' => 'Pilih jenis bahan.']);
+            }
+            $request->merge(collect(Ingredient::ROLE_FLAGS)
+                ->mapWithKeys(fn ($flag, $key) => [$flag => $key === $role])->all());
+        } else {
+            $request->merge(collect(['is_sugar', 'is_matcha', 'is_water', 'is_milk'])
+                ->mapWithKeys(fn ($flag) => [$flag => $request->boolean($flag)])->all());
+        }
         // Amounts may arrive typed the Indonesian way ("1.000", "38.000").
         $request->merge([
             'pack_size' => Number::normalize($request->input('pack_size')),

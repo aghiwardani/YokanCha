@@ -180,7 +180,7 @@ class ExtraMatchaTest extends TestCase
 
         $this->assertTrue(Ingredient::where('name', 'Air')->first()->is_water);
         $this->assertTrue(Ingredient::where('name', 'Susu UHT')->first()->is_milk);
-        $this->get(route('admin.master'))->assertSee('Ini air')->assertSee('Ini susu');
+        $this->get(route('admin.master'))->assertSee('Ikut bertambah saat Extra matcha.')->assertSee('Dikurangi saat Extra matcha');
     }
 
     public function test_checkout_saves_the_extra_matcha_price_and_usage(): void
