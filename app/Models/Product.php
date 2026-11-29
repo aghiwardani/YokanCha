@@ -183,6 +183,45 @@ class Product extends Model
     }
 
     /**
+     * Estimated ingredient cost (HPP bahan) of one bottle per size, from the
+     * recipe (Normal sweetness) and the master purchase prices. Packaging and
+     * other per-bottle costs live on each period, so they are not in here.
+     *
+     * @return array<string, array{cost: float, complete: bool, missing: list<string>, price: int, profit: float, margin: float|null}>
+     *   keyed by size ('-' for a product without sizes); sizes without a recipe are left out
+     */
+    public function costEstimate(): array
+    {
+        $this->loadMissing('recipes.ingredient');
+        $estimates = [];
+
+        foreach ($this->recipes->groupBy('size') as $size => $rows) {
+            $cost = 0.0;
+            $missing = [];
+            foreach ($rows as $row) {
+                $unit = $row->ingredient?->unitPrice();
+                if ($unit === null) {
+                    $missing[] = $row->ingredient?->name ?? 'Bahan dihapus';
+                    continue;
+                }
+                $cost += (float) $row->amount * $unit;
+            }
+
+            $price = $this->priceFor($size === '-' ? null : (string) $size);
+            $estimates[$size] = [
+                'cost' => $cost,
+                'complete' => $missing === [],
+                'missing' => $missing,
+                'price' => $price,
+                'profit' => $price - $cost,
+                'margin' => $price > 0 ? ($price - $cost) / $price * 100 : null,
+            ];
+        }
+
+        return $estimates;
+    }
+
+    /**
      * Unit price for the given size label. Sizes without an explicit price
      * (or products without per-size pricing) use base_price.
      */

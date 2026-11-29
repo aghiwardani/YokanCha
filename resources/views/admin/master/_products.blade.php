@@ -6,6 +6,7 @@
     <div class="mb-4 flex flex-wrap items-end justify-between gap-4">
         <p class="max-w-xl text-sm leading-6 text-muted">
             Menu yang bisa dijual. Harga per ukuran, tingkat manis, dan resepnya diatur di halaman tiap produk.
+            HPP = biaya bahan per botol dari harga beli di tab Bahan (manis Normal, belum termasuk botol dan label). <span class="text-amber-text">*</span> = ada bahan yang belum punya harga beli.
         </p>
         <div class="flex flex-wrap gap-2">
             @if ($products->isNotEmpty())
@@ -60,16 +61,27 @@
                             @endif
                         </div>
 
+                        {{-- Price per size with the estimated ingredient cost (HPP) and what's left. --}}
                         <div class="flex flex-wrap gap-1.5">
-                            @forelse ($info['sizes'] as $size)
-                                <span class="rounded-full border border-line bg-oat px-2.5 py-1 text-xs text-charcoal">
-                                    {{ $size }} <span class="font-bold">{{ $rupiah($product->priceFor($size)) }}</span>
+                            @foreach ($info['sizes'] ?: ['-'] as $size)
+                                @php
+                                    $est = $info['costs'][$size] ?? null;
+                                    $tone = $est === null || $est['margin'] === null ? 'text-muted'
+                                        : ($est['margin'] >= 50 ? 'text-brand' : ($est['margin'] >= 30 ? 'text-amber-text' : 'text-red-700'));
+                                @endphp
+                                <span class="rounded-chip border border-line bg-oat px-2.5 py-1 text-xs text-charcoal"
+                                      @if ($est && ! $est['complete']) title="Belum ada harga beli: {{ implode(', ', $est['missing']) }}" @endif>
+                                    <span class="block">{{ $size === '-' ? 'Satu ukuran' : $size }} <span class="font-bold">{{ $rupiah($product->priceFor($size === '-' ? null : $size)) }}</span></span>
+                                    @if ($est)
+                                        <span class="block text-[11px] leading-4 text-muted">
+                                            HPP {{ $rupiah((int) round($est['cost'])) }}@unless ($est['complete'])<span class="text-amber-text">*</span>@endunless
+                                            @if ($est['margin'] !== null)
+                                                · <span class="font-bold {{ $tone }}">untung {{ number_format($est['margin'], 0, ',', '.') }}%</span>
+                                            @endif
+                                        </span>
+                                    @endif
                                 </span>
-                            @empty
-                                <span class="rounded-full border border-line bg-oat px-2.5 py-1 text-xs text-charcoal">
-                                    Satu ukuran <span class="font-bold">{{ $rupiah($product->base_price) }}</span>
-                                </span>
-                            @endforelse
+                            @endforeach
                         </div>
 
                         <div>

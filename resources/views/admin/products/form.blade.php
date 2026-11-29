@@ -115,6 +115,7 @@
                                     <input
                                         type="text" inputmode="numeric" data-number="int"
                                         name="sizes[{{ $size->id }}][price]"
+                                        data-size-price="{{ $size->name }}"
                                         min="0"
                                         placeholder="Harga (kosong = Harga Dasar)"
                                         value="{{ $sizePrice($size) }}"
@@ -306,7 +307,7 @@
                                 </thead>
                                 <tbody>
                                     @foreach ($ingredients as $ingredient)
-                                        <tr>
+                                        <tr data-cost-row data-ingredient-id="{{ $ingredient->id }}" data-unit-price="{{ $ingredient->unitPrice() ?? '' }}" data-name="{{ $ingredient->name }}">
                                             <td class="py-1 pr-3 text-charcoal">
                                                 {{ $ingredient->name }} ({{ $ingredient->unit }})
                                                 @if ($ingredient->is_sugar)
@@ -329,8 +330,90 @@
                                         </tr>
                                     @endforeach
                                 </tbody>
+                                {{-- Live estimate: amounts × purchase price per g / ml from Master Bahan. --}}
+                                <tfoot class="border-t-2 border-brand/30 text-charcoal">
+                                    <tr>
+                                        <th class="pt-3 pr-3 text-left font-semibold">
+                                            Estimasi HPP bahan
+                                            <span class="block text-xs font-normal text-muted">per botol, manis Normal</span>
+                                        </th>
+                                        @foreach ($recipeSizes as $size)
+                                            <td class="pt-3 px-1 align-top font-bold" data-recipe-col="{{ $size }}" data-cost-col="{{ $size }}">–</td>
+                                        @endforeach
+                                    </tr>
+                                    <tr>
+                                        <th class="py-1 pr-3 text-left font-semibold">Harga jual − HPP</th>
+                                        @foreach ($recipeSizes as $size)
+                                            <td class="py-1 px-1 align-top text-sm" data-recipe-col="{{ $size }}" data-profit-col="{{ $size }}">–</td>
+                                        @endforeach
+                                    </tr>
+                                </tfoot>
                             </table>
                         </div>
+                        <p class="hidden mt-2 p-2 text-xs text-charcoal bg-amber-50 border-2 border-amber-400 rounded-brand" data-cost-missing></p>
+                        <p class="text-xs text-charcoal opacity-75 mt-1">HPP dihitung dari harga beli di <a href="{{ route('admin.master') }}#bahan" class="underline">Bahan</a>, belum termasuk botol, label, dan biaya lain (itu diisi per periode di Stok bahan).</p>
+                        <script>
+                            (function () {
+                                var read = function (text) { return Number(String(text || '').replace(/\./g, '').replace(',', '.')) || 0; };
+                                var rp = function (n) { return (n < 0 ? '-Rp' : 'Rp') + Math.round(Math.abs(n)).toLocaleString('id-ID'); };
+                                var rows = Array.prototype.slice.call(document.querySelectorAll('[data-cost-row]'));
+                                var base = document.getElementById('base_price');
+                                var priceFor = function (size) {
+                                    var input = document.querySelector('[data-size-price="' + size + '"]');
+                                    var own = input ? read(input.value) : 0;
+                                    return own > 0 ? own : read(base && base.value);
+                                };
+
+                                function update() {
+                                    var missing = {};
+                                    document.querySelectorAll('[data-cost-col]').forEach(function (cell) {
+                                        var size = cell.dataset.costCol;
+                                        var cost = 0, used = 0, gaps = 0;
+                                        rows.forEach(function (row) {
+                                            var input = row.querySelector('input[name="recipe[' + size + '][' + row.dataset.ingredientId + ']"]');
+                                            var amount = read(input && input.value);
+                                            if (amount <= 0) return;
+                                            used++;
+                                            if (row.dataset.unitPrice === '') {
+                                                gaps++;
+                                                if (!cell.hidden) missing[row.dataset.name] = true;
+                                                return;
+                                            }
+                                            cost += amount * Number(row.dataset.unitPrice);
+                                        });
+                                        var profitCell = document.querySelector('[data-profit-col="' + size + '"]');
+                                        if (!used) {
+                                            cell.textContent = '–';
+                                            profitCell.textContent = '–';
+                                            return;
+                                        }
+                                        cell.textContent = rp(cost) + (gaps ? '*' : '');
+                                        var price = priceFor(size);
+                                        if (price > 0) {
+                                            var pct = Math.round((price - cost) / price * 100);
+                                            profitCell.innerHTML = '';
+                                            var strong = document.createElement('span');
+                                            strong.className = 'font-bold ' + (pct >= 50 ? 'text-brand' : (pct >= 30 ? 'text-amber-text' : 'text-red-700'));
+                                            strong.textContent = rp(price - cost);
+                                            profitCell.appendChild(strong);
+                                            profitCell.appendChild(document.createTextNode(' (' + pct + '%)'));
+                                        } else {
+                                            profitCell.textContent = '–';
+                                        }
+                                    });
+                                    var names = Object.keys(missing);
+                                    var note = document.querySelector('[data-cost-missing]');
+                                    note.hidden = false;
+                                    note.classList.toggle('hidden', names.length === 0);
+                                    note.textContent = names.length ? '* Belum ada harga beli: ' + names.join(', ') + '. HPP-nya belum termasuk bahan ini. Isi harganya di tab Bahan.' : '';
+                                }
+
+                                document.addEventListener('input', function (e) { if (e.target.closest('form')) update(); });
+                                document.addEventListener('change', function (e) { if (e.target.closest('form')) setTimeout(update); });
+                                document.addEventListener('DOMContentLoaded', update);
+                                update();
+                            })();
+                        </script>
                         <p class="text-xs text-charcoal opacity-75 mt-1">Isi resep untuk tingkat manis Normal. Takaran bahan gula untuk tingkat lain dihitung otomatis dari persennya (mis. Less sugar 50% = setengahnya).</p>
                         <p class="text-xs text-charcoal opacity-75 mt-1">Kosongkan bahan yang tidak dipakai. Kolom bertanda <strong>(otomatis)</strong> belum punya resep tersimpan: angkanya dihitung dari ukuran terkecil yang sudah punya resep (sesuai isi ml) dan ikut tersimpan saat kamu menekan simpan, jadi sesuaikan dulu kalau perlu.</p>
                         <script>

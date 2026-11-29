@@ -23,7 +23,7 @@ class MasterDataController extends Controller
 {
     public function index(): View
     {
-        $products = Product::with('recipes')->orderBy('sort_order')->orderBy('name')->get();
+        $products = Product::with('recipes.ingredient')->orderBy('sort_order')->orderBy('name')->get();
         $ingredients = Ingredient::orderBy('name')->get();
         $sizes = Size::smallestFirst()->get();
 
@@ -36,6 +36,7 @@ class MasterDataController extends Controller
 
             return [$product->id => [
                 'sizes' => $sizes,
+                'costs' => $product->costEstimate(),
                 'missing_recipe' => array_values(array_diff($needsRecipe, $withRecipe)),
                 'ordered' => $orderedProductIds->has($product->id),
             ]];
