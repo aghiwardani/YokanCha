@@ -18,6 +18,12 @@
             </div>
         @endif
 
+        @if ($errors->any())
+            <div class="p-4 bg-amber-soft border-2 border-cta rounded-brand text-amber-text text-sm" role="alert">
+                {{ $errors->first() }}
+            </div>
+        @endif
+
         <div class="bg-surface rounded-brand shadow-sm p-8 space-y-6">
             <div>
                 <p class="font-semibold text-charcoal text-lg">{{ $order->order_number }}</p>
@@ -59,18 +65,60 @@
 
             <div>
                 <h2 class="text-lg font-bold text-charcoal mb-3">Item Pesanan</h2>
+                @php
+                    // Per-menu cancel only while the order is still running and
+                    // something would be left (the last bottle = cancel the order).
+                    $editable = ! in_array($order->order_status, ['cancelled', 'selesai'], true);
+                    $bottles = $order->items->sum('qty');
+                @endphp
                 <div class="space-y-2">
                     @foreach ($order->items as $item)
-                        <div class="flex items-center justify-between border-2 border-brand rounded-brand p-3">
-                            <div>
-                                <p class="font-semibold text-charcoal">{{ optional($item->product)->name }}</p>
-                                <p class="text-xs text-charcoal opacity-60">
-                                    {{ $item->size }} / {{ $item->sweetness }}{{ $item->extra_matcha ? ' / Extra matcha' : '' }} &mdash; Qty: {{ $item->qty }}
+                        <div class="border-2 border-brand rounded-brand p-3">
+                            <div class="flex items-center justify-between gap-3">
+                                <div>
+                                    <p class="font-semibold text-charcoal">{{ optional($item->product)->name }}</p>
+                                    <p class="text-xs text-charcoal opacity-60">
+                                        {{ $item->size }} / {{ $item->sweetness }}{{ $item->extra_matcha ? ' / Extra matcha' : '' }} &mdash; Qty: {{ $item->qty }}
+                                    </p>
+                                </div>
+                                <p class="font-semibold text-charcoal">
+                                    Rp{{ number_format($item->unit_price * $item->qty, 0, ',', '.') }}
                                 </p>
                             </div>
-                            <p class="font-semibold text-charcoal">
-                                Rp{{ number_format($item->unit_price * $item->qty, 0, ',', '.') }}
-                            </p>
+
+                            @if ($editable && $bottles > 1)
+                                @php $most = min($item->qty, $bottles - 1); @endphp
+                                <details class="group mt-2" data-item-cancel>
+                                    <summary class="inline-flex cursor-pointer list-none rounded-full border border-charcoal/40 px-3 py-0.5 text-xs font-semibold text-charcoal hover:bg-oat-deep group-open:bg-oat-deep [&::-webkit-details-marker]:hidden">
+                                        <span class="group-open:hidden">Batalkan menu ini</span>
+                                        <span class="hidden group-open:inline">Tutup</span>
+                                    </summary>
+                                    <form action="{{ route('admin.orders.items.cancel', [$order, $item]) }}" method="POST"
+                                          class="mt-2 flex flex-wrap items-end gap-3 rounded-brand bg-oat p-3">
+                                        @csrf
+                                        @if ($most > 1)
+                                            <div class="flex flex-col gap-1">
+                                                <label for="qty_{{ $item->id }}" class="text-xs font-semibold text-muted">Berapa botol?</label>
+                                                <select id="qty_{{ $item->id }}" name="qty" class="rounded-brand border border-line bg-surface px-3 py-1.5 text-sm">
+                                                    @for ($n = 1; $n <= $most; $n++)
+                                                        <option value="{{ $n }}" @selected($n === $most)>{{ $n }} dari {{ $item->qty }} botol</option>
+                                                    @endfor
+                                                </select>
+                                            </div>
+                                        @else
+                                            <input type="hidden" name="qty" value="1">
+                                            <p class="text-sm text-charcoal">Batalkan 1 botol {{ optional($item->product)->name }}?</p>
+                                        @endif
+                                        <button type="submit" class="rounded-full bg-charcoal px-4 py-1.5 text-sm font-semibold text-surface hover:opacity-90">
+                                            Ya, batalkan
+                                        </button>
+                                        <p class="basis-full text-xs text-muted">
+                                            Bahannya dikembalikan ke stok dan total pesanan ikut berkurang.
+                                            @if ($order->payment_status === 'paid') Pesanan ini sudah dibayar, selisihnya perlu kamu kembalikan ke pembeli. @endif
+                                        </p>
+                                    </form>
+                                </details>
+                            @endif
                         </div>
                     @endforeach
                 </div>

@@ -409,6 +409,63 @@ class OrderManagementTest extends TestCase
         $this->get("/admin/orders/{$order->id}")->assertDontSee(route('admin.orders.cancel', $order), false);
     }
 
+    public function test_admin_cancels_some_bottles_of_one_menu(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$order, $stock] = $this->makeOrderWithReservedStock(3); // 3 × 200 ml reserved
+        $item = $order->items()->first();
+
+        $this->get("/admin/orders/{$order->id}")
+            ->assertSee(route('admin.orders.items.cancel', [$order, $item]), false)
+            ->assertSee('2 dari 3 botol'); // the last bottle stays: that is "Batalkan pesanan"
+
+        $this->post("/admin/orders/{$order->id}/items/{$item->id}/cancel", ['qty' => 2])
+            ->assertRedirect(route('admin.orders.show', $order))
+            ->assertSessionHas('status', fn ($m) => str_starts_with($m, '2 botol') && str_contains($m, 'Total pesanan sekarang Rp15.000.'));
+
+        $this->assertSame(1, $item->fresh()->qty);
+        $this->assertEquals(200, $stock->fresh()->used);
+        $this->assertEquals(200, $item->ingredientUsages()->first()->amount);
+        $this->assertSame('new', $order->fresh()->order_status);
+    }
+
+    public function test_cancelling_a_whole_menu_removes_it_and_paid_orders_get_a_refund_note(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$order, $stock] = $this->makeOrderWithReservedStock(1);
+        $order->update(['payment_status' => 'paid']);
+        $keep = $order->items()->first();
+        $drop = OrderItem::create(['order_id' => $order->id, 'product_id' => $keep->product_id, 'qty' => 2, 'unit_price' => 20000]);
+
+        $this->post("/admin/orders/{$order->id}/items/{$drop->id}/cancel", ['qty' => 2])
+            ->assertSessionHas('status', fn ($m) => str_contains($m, 'jangan lupa kembalikan Rp40.000 ke Budi.'));
+
+        $this->assertNull($drop->fresh());
+        $this->assertSame(15000, $order->fresh()->load('items')->total());
+        $this->assertEquals(200, $stock->fresh()->used); // the dropped line had no recorded usage
+    }
+
+    public function test_item_cancel_refuses_the_last_bottle_wrong_order_and_closed_orders(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$order, $stock] = $this->makeOrderWithReservedStock(1);
+        $item = $order->items()->first();
+
+        $this->get("/admin/orders/{$order->id}")->assertDontSee(route('admin.orders.items.cancel', [$order, $item]), false);
+        $this->post("/admin/orders/{$order->id}/items/{$item->id}/cancel", ['qty' => 1])->assertSessionHasErrors('qty');
+        $this->post("/admin/orders/{$order->id}/items/{$item->id}/cancel", ['qty' => 5])->assertSessionHasErrors('qty');
+        $this->assertSame(1, $item->fresh()->qty);
+        $this->assertEquals(200, $stock->fresh()->used);
+
+        [$other] = $this->makeOrderWithReservedStock(2);
+        $this->post("/admin/orders/{$other->id}/items/{$item->id}/cancel", ['qty' => 1])->assertNotFound();
+
+        $other->update(['order_status' => 'selesai']);
+        $otherItem = $other->items()->first();
+        $this->post("/admin/orders/{$other->id}/items/{$otherItem->id}/cancel", ['qty' => 1])->assertSessionHasErrors('qty');
+        $this->assertSame(2, $otherItem->fresh()->qty);
+    }
+
     public function test_customer_sees_the_cancel_reason_when_looking_up(): void
     {
         [$order] = $this->makeOrderWithReservedStock(1);

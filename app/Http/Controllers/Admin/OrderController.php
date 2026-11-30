@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\PoPeriod;
 use App\Services\StockService;
 use Illuminate\Http\JsonResponse;
@@ -144,6 +145,71 @@ class OrderController extends Controller
         $label = ['new' => 'Baru', 'diproses' => 'Diproses', 'siap_diambil' => 'Siap diambil', 'selesai' => 'Selesai'][$validated['order_status']];
 
         return $this->backTo($request, $order, "Status pesanan {$order->customer_name} diubah ke {$label}.");
+    }
+
+    /**
+     * Cancel some (or all) bottles of one menu in an order, e.g. the buyer
+     * changed their mind about one item. The rest of the order stays.
+     */
+    public function cancelItem(Request $request, Order $order, OrderItem $item): RedirectResponse
+    {
+        abort_unless($item->order_id === $order->id, 404);
+
+        $validated = $request->validate([
+            'qty' => ['required', 'integer', 'min:1', 'max:'.$item->qty],
+        ], [
+            'qty.max' => "Menu ini cuma {$item->qty} botol.",
+        ]);
+        $qty = (int) $validated['qty'];
+
+        $result = DB::transaction(function () use ($order, $item, $qty) {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $line = OrderItem::query()->lockForUpdate()->find($item->id);
+
+            if (! $line || in_array($locked->order_status, ['cancelled', 'selesai'], true)) {
+                return 'closed';
+            }
+            if ($qty > $line->qty) {
+                return 'stale';
+            }
+            // Cancelling every bottle left is cancelling the order: use that
+            // button, so the order gets its "Dibatalkan" status and reason.
+            if ($locked->items()->sum('qty') - $qty < 1) {
+                return 'last';
+            }
+
+            $this->stock->releaseItem($line, $qty);
+
+            if ($qty >= $line->qty) {
+                $line->ingredientUsages()->delete();
+                $line->delete();
+            } else {
+                $line->update(['qty' => $line->qty - $qty]);
+            }
+
+            return 'done';
+        });
+
+        $errors = [
+            'closed' => 'Pesanan yang sudah dibatalkan atau selesai tidak bisa diubah.',
+            'stale' => 'Jumlah botolnya sudah berubah. Coba lagi.',
+            'last' => 'Ini botol terakhir di pesanan. Kalau mau dibatalkan semua, pakai tombol Batalkan pesanan.',
+        ];
+        if (isset($errors[$result])) {
+            throw ValidationException::withMessages(['qty' => $errors[$result]]);
+        }
+
+        $order->load('items');
+        $rupiah = fn (int $amount) => 'Rp'.number_format($amount, 0, ',', '.');
+        $variant = $item->variantLabel();
+        $message = "{$qty} botol ".($item->product?->name ?? 'produk').($variant ? " ({$variant})" : '')
+            .' dibatalkan, bahannya dikembalikan ke stok. Total pesanan sekarang '.$rupiah($order->total()).'.';
+
+        if ($order->payment_status === 'paid') {
+            $message .= ' Pesanan ini sudah dibayar, jangan lupa kembalikan '.$rupiah($qty * $item->unit_price)." ke {$order->customer_name}.";
+        }
+
+        return redirect()->route('admin.orders.show', $order)->with('status', $message);
     }
 
     public function cancel(Request $request, Order $order): RedirectResponse|JsonResponse

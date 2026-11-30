@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\InsufficientStockException;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderItemIngredient;
 use App\Models\PoPeriodIngredient;
 use App\Models\PoPeriodProduct;
@@ -315,6 +316,45 @@ class StockService
 
             return true;
         });
+    }
+
+    /**
+     * Give back the ingredients of $qty bottles of one order line (its share
+     * of what was reserved) and shrink that line's recorded usage to match.
+     * Must run inside the caller's transaction. False if nothing was recorded.
+     */
+    public function releaseItem(OrderItem $item, int $qty): bool
+    {
+        $poPeriodId = $item->order->po_period_id;
+        unset($this->remainingCache[$poPeriodId]);
+
+        $usages = OrderItemIngredient::query()->where('order_item_id', $item->id)->get();
+        if ($usages->isEmpty() || $item->qty < 1) {
+            return false;
+        }
+
+        $rows = PoPeriodIngredient::query()
+            ->where('po_period_id', $poPeriodId)
+            ->whereIn('ingredient_id', $usages->pluck('ingredient_id'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('ingredient_id');
+
+        foreach ($usages as $usage) {
+            $total = $this->hundredths($usage->amount);
+            $part = $qty >= $item->qty ? $total : (int) round($total * $qty / $item->qty);
+
+            if ($row = $rows->get($usage->ingredient_id)) {
+                $row->used = max(0, $this->hundredths($row->used) - $part) / 100;
+                $row->save();
+            }
+
+            $usage->amount = ($total - $part) / 100;
+            $usage->save();
+        }
+
+        return true;
     }
 
     /** @return array<int,float> */
