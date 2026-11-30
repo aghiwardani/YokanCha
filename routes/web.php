@@ -99,6 +99,8 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.status');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('/orders/{order}/items/{item}/cancel', [OrderController::class, 'cancelItem'])->name('orders.items.cancel');
+    Route::post('/orders/{order}/items/{item}', [OrderController::class, 'updateItem'])->name('orders.items.update');
+    Route::post('/orders/{order}/customer', [OrderController::class, 'updateCustomer'])->name('orders.customer');
 
     Route::get('/settings', [SettingsController::class, 'show'])->name('settings');
     Route::put('/settings/shop', [SettingsController::class, 'updateShop'])->name('settings.shop');

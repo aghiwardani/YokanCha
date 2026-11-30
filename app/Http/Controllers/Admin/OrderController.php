@@ -148,6 +148,119 @@ class OrderController extends Controller
     }
 
     /**
+     * Change one menu line after ordering, e.g. the buyer meant No Sugar.
+     * Its ingredients go back to stock and the new choice takes its own; the
+     * price is recalculated only when size or extra matcha changed (sweetness
+     * and quantity keep the price the buyer saw).
+     */
+    public function updateItem(Request $request, Order $order, OrderItem $item): RedirectResponse
+    {
+        abort_unless($item->order_id === $order->id, 404);
+        $item->load('product');
+        $product = $item->product;
+        abort_unless($product, 404);
+
+        $sizes = $product->size_options ?: ['-'];
+        $sweets = $product->sweetness_options ?: ['-'];
+        $data = $request->validate([
+            'size' => ['required', 'string', \Illuminate\Validation\Rule::in(array_map('strval', $sizes))],
+            'sweetness' => ['required', 'string', \Illuminate\Validation\Rule::in(array_map('strval', $sweets))],
+            'extra' => ['nullable', 'boolean'],
+            'qty' => ['required', 'integer', 'min:1', 'max:999'],
+            'allow_short' => ['nullable', 'boolean'],
+        ], [
+            'size.in' => "Pilih ukuran {$product->name}.",
+            'sweetness.in' => "Pilih tingkat manis {$product->name}.",
+        ], ['qty' => 'jumlah botol']);
+
+        $size = $data['size'];
+        $extra = (bool) ($data['extra'] ?? false);
+        $extraPrice = $extra ? $product->extraMatchaPrice($size === '-' ? null : $size) : 0;
+        if ($extra && $extraPrice <= 0) {
+            throw ValidationException::withMessages(['extra' => "Extra matcha belum ada untuk {$product->name} ukuran {$size}."]);
+        }
+
+        $samePrice = $size === (string) $item->size && $extra === (bool) $item->extra_matcha;
+        $unitPrice = $samePrice ? $item->unit_price : $product->priceFor($size === '-' ? null : $size) + $extraPrice;
+        $before = $order->total();
+
+        DB::transaction(function () use ($order, $item, $product, $data, $size, $extra, $unitPrice) {
+            $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $line = OrderItem::query()->lockForUpdate()->findOrFail($item->id);
+            if (in_array($locked->order_status, ['cancelled', 'selesai'], true)) {
+                throw ValidationException::withMessages(['item' => 'Pesanan yang sudah dibatalkan atau selesai tidak bisa diubah.']);
+            }
+
+            $this->stock->releaseItem($line, $line->qty);
+
+            $ppp = \App\Models\PoPeriodProduct::firstWhere(['po_period_id' => $locked->po_period_id, 'product_id' => $product->id])
+                ?? new \App\Models\PoPeriodProduct(['po_period_id' => $locked->po_period_id, 'product_id' => $product->id]);
+            $ppp->setRelation('product', $product);
+
+            try {
+                $usage = $this->stock->reserve($locked->po_period_id, [[
+                    'po_period_product' => $ppp, 'size' => $size, 'sweetness' => $data['sweetness'],
+                    'extra' => $extra, 'qty' => (int) $data['qty'],
+                ]], (bool) ($data['allow_short'] ?? false))[0] ?? [];
+            } catch (\App\Exceptions\InsufficientStockException) {
+                throw ValidationException::withMessages([
+                    'allow_short' => "Stok bahan buat {$product->name} pilihan ini tidak cukup (atau resepnya belum diisi). "
+                        .'Centang "Tetap simpan walau stok kurang" kalau botolnya memang sudah dibuat.',
+                ]);
+            }
+
+            $line->ingredientUsages()->delete();
+            foreach ($usage as $ingredientId => $amount) {
+                $line->ingredientUsages()->create(['ingredient_id' => $ingredientId, 'amount' => $amount]);
+            }
+            $line->update([
+                'size' => $size,
+                'sweetness' => $data['sweetness'],
+                'extra_matcha' => $extra,
+                'qty' => (int) $data['qty'],
+                'unit_price' => $unitPrice,
+            ]);
+        });
+
+        $order->load('items');
+        $after = $order->total();
+        $rupiah = fn (int $amount) => 'Rp'.number_format($amount, 0, ',', '.');
+        $item->refresh();
+        $variant = $item->variantLabel();
+        $message = "{$product->name} diubah jadi {$item->qty} botol".($variant ? " ({$variant})" : '').'.';
+
+        if ($after === $before) {
+            $message .= ' Totalnya tetap '.$rupiah($after).'.';
+        } else {
+            $message .= ' Total pesanan sekarang '.$rupiah($after).'.';
+            if ($order->payment_status === 'paid') {
+                $message .= $after > $before
+                    ? ' Pesanan ini sudah dibayar, jadi ada kekurangan '.$rupiah($after - $before)." yang perlu ditagih ke {$order->customer_name}."
+                    : ' Pesanan ini sudah dibayar, jadi kembalikan '.$rupiah($before - $after)." ke {$order->customer_name}.";
+            }
+        }
+
+        return redirect()->route('admin.orders.show', $order)->with('status', $message);
+    }
+
+    // Typo in the buyer's name or WhatsApp number.
+    public function updateCustomer(Request $request, Order $order): RedirectResponse
+    {
+        $data = $request->validate([
+            'customer_name' => ['required', 'string', 'max:255'],
+            'customer_whatsapp' => ['required', 'string', 'max:30', function ($attribute, $value, $fail) {
+                if (! \App\Support\Phone::looksValid((string) $value)) {
+                    $fail('Nomor WhatsApp belum benar. Contoh: 081234567890.');
+                }
+            }],
+        ], [], ['customer_name' => 'nama pemesan', 'customer_whatsapp' => 'nomor WhatsApp']);
+
+        $order->update(['customer_name' => trim($data['customer_name']), 'customer_whatsapp' => trim($data['customer_whatsapp'])]);
+
+        return redirect()->route('admin.orders.show', $order)->with('status', 'Data pemesan diperbarui.');
+    }
+
+    /**
      * Cancel some (or all) bottles of one menu in an order, e.g. the buyer
      * changed their mind about one item. The rest of the order stays.
      */

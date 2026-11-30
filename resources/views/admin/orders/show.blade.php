@@ -30,6 +30,26 @@
                 <p class="text-sm text-charcoal opacity-75">
                     {{ $order->customer_name }} &mdash; {{ $order->customer_whatsapp }}
                 </p>
+                <details class="group my-1" data-customer-edit @if ($errors->has('customer_name') || $errors->has('customer_whatsapp')) open @endif>
+                    <summary class="inline-flex cursor-pointer list-none text-xs font-semibold text-brand underline [&::-webkit-details-marker]:hidden">
+                        <span class="group-open:hidden">Ubah nama / WhatsApp</span>
+                        <span class="hidden group-open:inline">Tutup</span>
+                    </summary>
+                    <form action="{{ route('admin.orders.customer', $order) }}" method="POST" class="mt-2 flex flex-wrap items-end gap-3 rounded-brand bg-oat p-3">
+                        @csrf
+                        <label class="flex flex-col gap-1 text-xs font-semibold text-muted">
+                            Nama
+                            <input type="text" name="customer_name" maxlength="255" required value="{{ old('customer_name', $order->customer_name) }}"
+                                   class="rounded-brand border border-line bg-surface px-2 py-1.5 text-sm text-charcoal">
+                        </label>
+                        <label class="flex flex-col gap-1 text-xs font-semibold text-muted">
+                            WhatsApp
+                            <input type="tel" name="customer_whatsapp" maxlength="30" required value="{{ old('customer_whatsapp', $order->customer_whatsapp) }}"
+                                   class="rounded-brand border border-line bg-surface px-2 py-1.5 text-sm text-charcoal">
+                        </label>
+                        <button type="submit" class="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-surface hover:opacity-90">Simpan</button>
+                    </form>
+                </details>
                 <p class="text-xs text-charcoal opacity-60">
                     Periode: {{ optional($order->poPeriod)->name }}
                 </p>
@@ -85,6 +105,71 @@
                                     Rp{{ number_format($item->unit_price * $item->qty, 0, ',', '.') }}
                                 </p>
                             </div>
+
+                            @if ($editable && $item->product)
+                                @php
+                                    $p = $item->product;
+                                    $sizeChoices = $p->sizesSmallestFirst() ?: ['-'];
+                                    $sweetChoices = array_keys($p->sweetnessLeastFirst()) ?: ['-'];
+                                    $extraPrices = $p->extraMatchaPrices();
+                                    $errorsHere = (int) old('item_id') === $item->id;
+                                @endphp
+                                <details class="group mt-2" data-item-edit @if ($errorsHere) open @endif>
+                                    <summary class="inline-flex cursor-pointer list-none rounded-full border border-brand px-3 py-0.5 text-xs font-semibold text-brand hover:bg-sage-soft group-open:bg-sage-soft [&::-webkit-details-marker]:hidden">
+                                        <span class="group-open:hidden">Ubah pilihan</span>
+                                        <span class="hidden group-open:inline">Tutup</span>
+                                    </summary>
+                                    <form action="{{ route('admin.orders.items.update', [$order, $item]) }}" method="POST"
+                                          class="mt-2 grid grid-cols-2 gap-3 rounded-brand bg-sage-soft/60 p-3 sm:grid-cols-4">
+                                        @csrf
+                                        <input type="hidden" name="item_id" value="{{ $item->id }}">
+                                        @if (count($sizeChoices) > 1 || $sizeChoices[0] !== '-')
+                                            <label class="flex flex-col gap-1 text-xs font-semibold text-muted">
+                                                Ukuran
+                                                <select name="size" class="rounded-brand border border-line bg-surface px-2 py-1.5 text-sm text-charcoal">
+                                                    @foreach ($sizeChoices as $s)
+                                                        <option value="{{ $s }}" @selected(($errorsHere ? old('size') : $item->size) === $s)>{{ $s }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </label>
+                                        @else
+                                            <input type="hidden" name="size" value="-">
+                                        @endif
+                                        @if (count($sweetChoices) > 1 || $sweetChoices[0] !== '-')
+                                            <label class="flex flex-col gap-1 text-xs font-semibold text-muted">
+                                                Manis
+                                                <select name="sweetness" class="rounded-brand border border-line bg-surface px-2 py-1.5 text-sm text-charcoal">
+                                                    @foreach ($sweetChoices as $s)
+                                                        <option value="{{ $s }}" @selected(($errorsHere ? old('sweetness') : $item->sweetness) === $s)>{{ $s }}</option>
+                                                    @endforeach
+                                                </select>
+                                            </label>
+                                        @else
+                                            <input type="hidden" name="sweetness" value="-">
+                                        @endif
+                                        <label class="flex flex-col gap-1 text-xs font-semibold text-muted">
+                                            Jumlah botol
+                                            <input type="number" name="qty" min="1" max="999" value="{{ $errorsHere ? old('qty') : $item->qty }}"
+                                                   class="rounded-brand border border-line bg-surface px-2 py-1.5 text-sm text-charcoal">
+                                        </label>
+                                        @if ($extraPrices)
+                                            <label class="flex items-center gap-2 self-end pb-1.5 text-sm text-charcoal">
+                                                <input type="hidden" name="extra" value="0">
+                                                <input type="checkbox" name="extra" value="1" @checked($errorsHere ? old('extra') : $item->extra_matcha)>
+                                                Extra matcha
+                                            </label>
+                                        @endif
+                                        <label class="col-span-full flex items-center gap-2 text-xs text-muted">
+                                            <input type="checkbox" name="allow_short" value="1" @checked($errorsHere && old('allow_short'))>
+                                            Tetap simpan walau stok kurang (botolnya sudah dibuat)
+                                        </label>
+                                        <div class="col-span-full flex flex-wrap items-center gap-3">
+                                            <button type="submit" class="rounded-full bg-brand px-4 py-1.5 text-sm font-semibold text-surface hover:opacity-90">Simpan perubahan</button>
+                                            <p class="text-xs text-muted">Ganti tingkat manis atau jumlah tidak mengubah harga per botol. Ganti ukuran atau extra matcha memakai harga yang berlaku sekarang. Stok bahan ikut disesuaikan.</p>
+                                        </div>
+                                    </form>
+                                </details>
+                            @endif
 
                             @if ($editable && $bottles > 1)
                                 @php $most = min($item->qty, $bottles - 1); @endphp
