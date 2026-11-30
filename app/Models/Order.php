@@ -20,9 +20,12 @@ class Order extends Model
         'order_status',
         'order_number',
         'source',
+        'cancel_reason',
+        'cancelled_at',
     ];
 
     protected $casts = [
+        'cancelled_at' => 'datetime',
         'payment_status' => 'string',
         'order_status' => 'string',
     ];

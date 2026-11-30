@@ -45,6 +45,18 @@
                 </span>
             </div>
 
+            @if ($order->order_status === 'cancelled')
+                <div class="rounded-brand bg-oat-deep px-4 py-3 text-sm text-charcoal" data-cancel-info>
+                    <p class="font-semibold">
+                        Dibatalkan{{ $order->cancelled_at ? ' '.$order->cancelled_at->timezone(config('app.timezone'))->translatedFormat('j M Y, H.i') : '' }}
+                    </p>
+                    <p class="mt-0.5 text-muted">Alasan: {{ $order->cancel_reason ?: 'tidak ditulis' }}</p>
+                    @if ($order->payment_status === 'paid')
+                        <p class="mt-2 text-amber-text">Pesanan ini sudah dibayar. Pastikan uangnya sudah dikembalikan ke pembeli.</p>
+                    @endif
+                </div>
+            @endif
+
             <div>
                 <h2 class="text-lg font-bold text-charcoal mb-3">Item Pesanan</h2>
                 <div class="space-y-2">
@@ -108,15 +120,7 @@
                     </form>
 
                     @if ($order->order_status !== 'selesai')
-                        <form action="{{ route('admin.orders.cancel', $order) }}" method="POST">
-                            @csrf
-                            <button
-                                type="submit"
-                                class="px-4 py-2 bg-charcoal text-surface font-semibold rounded-brand hover:bg-opacity-90 transition duration-200"
-                            >
-                                Batalkan Pesanan
-                            </button>
-                        </form>
+                        @include('admin.orders._cancel', ['order' => $order])
                     @endif
                 @endif
             </div>

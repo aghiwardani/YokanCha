@@ -74,6 +74,18 @@
                         </div>
                     </div>
 
+                    @if ($order->order_status === 'cancelled')
+                        <div class="rounded-brand bg-oat-deep px-4 py-3 text-sm leading-[22px] text-charcoal" data-cancel-info>
+                            <p class="font-bold">Pesanan ini dibatalkan.</p>
+                            @if ($order->cancel_reason)
+                                <p class="mt-0.5">Alasannya: {{ $order->cancel_reason }}</p>
+                            @endif
+                            <p class="mt-0.5 text-muted">
+                                {{ $order->payment_status === 'paid' ? 'Uang yang sudah kamu transfer aku kembalikan. Kalau belum masuk, kabari aku lewat WhatsApp ya.' : 'Kalau ada pertanyaan, kabari aku lewat WhatsApp ya.' }}
+                            </p>
+                        </div>
+                    @endif
+
                     <div class="flex flex-col">
                         @foreach ($order->items as $item)
                             <div class="flex items-start justify-between gap-4 border-t border-line py-3">

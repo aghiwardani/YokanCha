@@ -202,6 +202,9 @@
                                         </span>
                                         <span class="px-3 py-1 text-xs font-semibold rounded-full {{ $statusStyles['cancelled'] }}">Dibatalkan</span>
                                     </div>
+                                    @if ($order->cancel_reason)
+                                        <p class="max-w-[16rem] text-xs text-muted md:text-right">Alasan: {{ $order->cancel_reason }}</p>
+                                    @endif
                                 @endif
                                 <div class="flex gap-2">
                                     <a href="https://wa.me/{{ \App\Support\Phone::normalize($order->customer_whatsapp) }}" target="_blank" rel="noopener"
@@ -255,6 +258,10 @@
                                         @endforeach
                                     </div>
                                 </form>
+
+                                @if ($order->order_status !== 'selesai')
+                                    @include('admin.orders._cancel', ['order' => $order, 'from' => 'list'])
+                                @endif
                             </div>
                         @endunless
                     </article>

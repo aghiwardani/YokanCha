@@ -146,9 +146,15 @@ class OrderController extends Controller
         return $this->backTo($request, $order, "Status pesanan {$order->customer_name} diubah ke {$label}.");
     }
 
-    public function cancel(Order $order): RedirectResponse
+    public function cancel(Request $request, Order $order): RedirectResponse|JsonResponse
     {
-        $wasCancelled = DB::transaction(function () use ($order) {
+        $validated = $request->validate([
+            'cancel_reason' => ['nullable', 'string', 'max:200'],
+        ]);
+        $reason = trim((string) ($validated['cancel_reason'] ?? '')) ?: null;
+        $wasPaid = $order->payment_status === 'paid';
+
+        $wasCancelled = DB::transaction(function () use ($order, $reason) {
             // Re-fetch and lock the order row so two near-simultaneous cancel
             // requests can't both pass the guard and both return stock.
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
@@ -159,7 +165,11 @@ class OrderController extends Controller
 
             $released = $this->stock->release($locked);
 
-            $locked->update(['order_status' => 'cancelled']);
+            $locked->update([
+                'order_status' => 'cancelled',
+                'cancel_reason' => $reason,
+                'cancelled_at' => now(),
+            ]);
 
             return $released ? 'released' : 'nothing';
         });
@@ -170,7 +180,10 @@ class OrderController extends Controller
             default => 'Pesanan tidak dapat dibatalkan (sudah dibatalkan atau selesai).',
         };
 
-        return redirect()->route('admin.orders.show', $order)
-            ->with('status', $message);
+        if ($wasCancelled !== 'none' && $wasPaid) {
+            $message .= " Pesanan ini sudah dibayar, jangan lupa kembalikan uangnya ke {$order->customer_name}.";
+        }
+
+        return $this->backTo($request, $order, $message);
     }
 }

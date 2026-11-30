@@ -359,4 +359,64 @@ class OrderManagementTest extends TestCase
 
         $this->get('/admin/orders')->assertSee('data-orders-root', false)->assertSee('data-quick', false);
     }
+
+    public function test_order_list_cancels_with_a_reason_in_the_background(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$order, $stock] = $this->makeOrderWithReservedStock(3);
+
+        $this->get('/admin/orders')->assertSee(route('admin.orders.cancel', $order), false)->assertSee('Ya, batalkan pesanan');
+
+        $this->postJson("/admin/orders/{$order->id}/cancel", ['from' => 'list', 'cancel_reason' => '  Bahan habis  '])
+            ->assertOk()
+            ->assertJson(['message' => 'Pesanan dibatalkan dan bahan dikembalikan ke stok.']);
+
+        $order->refresh();
+        $this->assertSame('cancelled', $order->order_status);
+        $this->assertSame('Bahan habis', $order->cancel_reason);
+        $this->assertNotNull($order->cancelled_at);
+        $this->assertEquals(0, $stock->fresh()->used);
+
+        $this->get('/admin/orders')->assertSee('Alasan: Bahan habis')->assertDontSee(route('admin.orders.cancel', $order), false);
+        $this->get("/admin/orders/{$order->id}")->assertSee('Alasan: Bahan habis');
+    }
+
+    public function test_cancelling_a_paid_order_reminds_to_refund(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$order] = $this->makeOrderWithReservedStock(1);
+        $order->update(['payment_status' => 'paid']);
+
+        $this->get("/admin/orders/{$order->id}")->assertSee('Uangnya perlu kamu kembalikan ke pembeli.');
+
+        $this->post("/admin/orders/{$order->id}/cancel")
+            ->assertRedirect(route('admin.orders.show', $order))
+            ->assertSessionHas('status', 'Pesanan dibatalkan dan bahan dikembalikan ke stok. Pesanan ini sudah dibayar, jangan lupa kembalikan uangnya ke Budi.');
+        $this->assertNull($order->fresh()->cancel_reason);
+    }
+
+    public function test_finished_order_has_no_cancel_button_and_reason_is_limited(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        [$order] = $this->makeOrderWithReservedStock(1);
+
+        $this->post("/admin/orders/{$order->id}/cancel", ['cancel_reason' => str_repeat('x', 201)])
+            ->assertSessionHasErrors('cancel_reason');
+        $this->assertSame('new', $order->fresh()->order_status);
+
+        $order->update(['order_status' => 'selesai']);
+        $this->get('/admin/orders')->assertDontSee(route('admin.orders.cancel', $order), false);
+        $this->get("/admin/orders/{$order->id}")->assertDontSee(route('admin.orders.cancel', $order), false);
+    }
+
+    public function test_customer_sees_the_cancel_reason_when_looking_up(): void
+    {
+        [$order] = $this->makeOrderWithReservedStock(1);
+        $order->update(['order_number' => 'YC-1-BATAL1', 'order_status' => 'cancelled', 'cancel_reason' => 'Bahan habis', 'cancelled_at' => now()]);
+
+        $this->post('/orders/lookup', ['order_number' => $order->order_number, 'customer_whatsapp' => $order->customer_whatsapp])
+            ->assertOk()
+            ->assertSee('Pesanan ini dibatalkan.')
+            ->assertSee('Alasannya: Bahan habis');
+    }
 }
